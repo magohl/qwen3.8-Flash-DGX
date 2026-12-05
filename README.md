@@ -47,6 +47,7 @@ shared network, use an authenticated gateway or set vLLM's `--api-key`. See
 | More shared KV capacity at 1M | `mtp4-1m` |
 | Shorter interruptions to active streams during long prefills | `shared` |
 | Previous MTP2 recipe, with reduced draft vocabulary | `mtp-standard` |
+| Opt-in prefix-cache checkpoint workaround at native 262k context | `prefix-cache-safe` |
 
 ```bash
 ./flash profiles
@@ -58,6 +59,21 @@ Profiles share port `18300` by default. `./flash serve` recreates the named
 container. Use `NAME` and `PORT` to select a separate instance if the host has
 enough memory. Environment variables override the profile, and `KEY=VALUE`
 arguments override both.
+
+### Optional literal protocol text in Chat
+
+For source code, logs or tool arguments that must quote Qwen markers such as
+`<|im_end|>` or `</parameter>` as data, an
+[opt-in literal encoder](docs/LITERAL-ENCODING.md) is available. It requires an
+explicit server option and a per-request flag; standard profiles leave it off.
+
+**This has a performance cost:** the measured tool fixture used 20% more prompt
+tokens, took 1–11% longer to finish, and delivered streaming arguments later.
+Extra tokens also reduce usable content capacity at the same context ceiling.
+Complex marker copies still failed in 7/14 protected calls, so this is a
+specialized workaround, not a general premature-EOS or answer-quality fix.
+See [results and coverage limits](docs/validation/ISSUE31-CHAT-ENCODING-20261129.md)
+before enabling it.
 
 ## vLLM v0.33 upgrade
 
@@ -127,6 +143,9 @@ With `published`, lower `CTX` if the engine reports a smaller KV ceiling.
 
 | Date | Change |
 | --- | --- |
+| 2026-11-29 | **Optional Chat literal encoding.** Disabled in standard profiles: tool requests have measured overhead and some marker-copy cases still fail. The default `mtp-fast` recipe stays unchanged. [Activation, results and limits](docs/LITERAL-ENCODING.md). |
+| 2026-11-29 | **Preserve answers containing literal EOS spellings.** Patch 25 fixes a parser alignment failure that could hide an already-generated answer, particularly without streaming. Genuine premature model EOS remains tracked in [#31](https://github.com/blazux/qwen3.8-Flash-DGX/issues/31). [Scope, rebuild and validation](docs/validation/ISSUE31-STRIPPED-EOS-20261129.md). |
+| 2026-11-15 | **Opt-in prefix-cache checkpoint workaround for vLLM 0.33.** [Configuration, cache-hit checks and validation limits](docs/PREFIX-CACHE-WORKAROUND.md). |
 | 2026-11-04 | **vLLM 0.33 and `mtp-fast` by default.** [Upgrade and measurements](#vllm-v033-upgrade). |
 | 2026-11-04 | **1M-context profiles.** `dflash-1m` and `mtp4-1m` passed retrieval at 990k. [Results and profile choice](#choosing-a-1m-context-profile). |
 
@@ -134,8 +153,12 @@ With `published`, lower `CTX` if the engine reports a smaller KV ceiling.
 
 - [Serving reference](docs/SERVING.md) for the full profile list, tuning, TLS, diagnostics and benchmarks.
 - [vLLM 0.33](docs/VLLM-033.md) for upgrade details and measured workloads.
+- [Prefix-cache checkpoint workaround](docs/PREFIX-CACHE-WORKAROUND.md) for activation, fresh/cache-hit probes and validation limits.
+- [GB10 0.31 to 0.33 comparison](docs/GB10-031-033-20261110.md) for paired
+  deployment results and raw data.
 - [How it works](docs/HOW-IT-WORKS.md) for PLE offload, hybrid weights and GB10 patches.
 - [Tool calling and Responses](docs/SAFE-OUTPUT.md) for parser behavior and validation.
+- [Optional literal encoding](docs/LITERAL-ENCODING.md) for protocol-marker text in Chat and tool arguments; disabled in the standard profiles.
 - [Project history](docs/HISTORY.md) for previous releases and benchmarks.
 - [Archived README](docs/README-ARCHIVE.md) for the full documentation before the rewrite.
 - [Credits](docs/SERVING.md#credits) and [Apache-2.0 license](LICENSE). The model weights have their own license.
